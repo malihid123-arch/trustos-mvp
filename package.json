@@ -7,8 +7,12 @@
     "smoke": "npx ts-node src/smoke_test.ts",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "pg": "^8.13.0"
+  },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.10",
     "ts-node": "^10.9.2",
     "typescript": "^5.7.0"
   }
