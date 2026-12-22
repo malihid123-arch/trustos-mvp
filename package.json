@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "start": "npx ts-node src/server.ts",
     "smoke": "npx ts-node src/smoke_test.ts",
     "typecheck": "tsc --noEmit"
   },
