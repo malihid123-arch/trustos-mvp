@@ -1,21 +1,27 @@
 import { Pool } from "pg";
 import { InMemoryDeduplicator } from "./whatsappWebhook";
-import { ClauseLockResult } from "./lockClause";
+
+export interface LockedClauseRecord {
+  clauseId: string;
+  integrityHash: string;
+  dossierSha256: string;
+  [key: string]: unknown;
+}
 
 export interface WebhookStore {
   seenOrMark(messageId: string): Promise<boolean>;
-  saveLockedClause(record: ClauseLockResult): Promise<void>;
+  saveLockedClause(record: LockedClauseRecord): Promise<void>;
 }
 
 class MemoryWebhookStore implements WebhookStore {
   private dedup = new InMemoryDeduplicator();
-  private locked = new Map<string, ClauseLockResult>();
+  private locked = new Map<string, LockedClauseRecord>();
 
   async seenOrMark(messageId: string): Promise<boolean> {
     return this.dedup.isDuplicate(messageId);
   }
 
-  async saveLockedClause(record: ClauseLockResult): Promise<void> {
+  async saveLockedClause(record: LockedClauseRecord): Promise<void> {
     this.locked.set(record.integrityHash, record);
   }
 }
@@ -24,7 +30,13 @@ class PostgresWebhookStore implements WebhookStore {
   private pool: Pool;
 
   constructor(connectionString: string) {
-    this.pool = new Pool({ connectionString });
+    const useSsl =
+      process.env.PGSSLMODE === "require" ||
+      connectionString.includes("sslmode=require");
+    this.pool = new Pool({
+      connectionString,
+      ssl: useSsl ? { rejectUnauthorized: false } : undefined,
+    });
   }
 
   async seenOrMark(messageId: string): Promise<boolean> {
@@ -38,7 +50,7 @@ class PostgresWebhookStore implements WebhookStore {
     return res.rowCount === 0;
   }
 
-  async saveLockedClause(record: ClauseLockResult): Promise<void> {
+  async saveLockedClause(record: LockedClauseRecord): Promise<void> {
     await this.pool.query(
       `INSERT INTO clause_locks (clause_id, integrity_hash, dossier_sha256, payload)
        VALUES ($1, $2, $3, $4::jsonb)
