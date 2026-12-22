@@ -1,16 +1,13 @@
 import http from "http";
 import { lockClauseDossier, ClauseLockInput } from "./lockClause";
-import {
-  InMemoryDeduplicator,
-  parseWhatsappWebhook,
-  verifyMetaSignature,
-} from "./whatsappWebhook";
+import { parseWhatsappWebhook, verifyMetaSignature } from "./whatsappWebhook";
+import { createWebhookStore } from "./db";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const APP_SECRET = process.env.META_APP_SECRET ?? "dev_secret_change_me";
 const VERIFY_TOKEN = process.env.META_VERIFY_TOKEN ?? "dev_verify_token";
 
-const dedup = new InMemoryDeduplicator();
+const store = createWebhookStore();
 
 function readRawBody(req: http.IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -45,7 +42,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // קבלת הודעות WhatsApp
+  // קבלת הודעות WhatsApp עם דדופליקציה דרך WebhookStore
   if (req.method === "POST" && url.pathname === "/webhook/whatsapp") {
     const rawBody = await readRawBody(req);
     const sig = req.headers["x-hub-signature-256"] as string | undefined;
@@ -58,21 +55,28 @@ const server = http.createServer(async (req, res) => {
     }
 
     const payload = JSON.parse(rawBody.toString("utf8"));
-    const messages = parseWhatsappWebhook(payload).filter(
-      (m) => !dedup.isDuplicate(m.messageId)
-    );
+    const parsed = parseWhatsappWebhook(payload);
+    const messages = [];
+
+    for (const m of parsed) {
+      const isDup = await store.seenOrMark(m.messageId);
+      if (!isDup) {
+        messages.push(m);
+      }
+    }
 
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ received: messages.length, messages }));
     return;
   }
 
-  // נעילת סעיף דו-צדדית (לחיבור עתידי ל-DB)
+  // נעילת סעיף דו-צדדית ושמירה דרך WebhookStore
   if (req.method === "POST" && url.pathname === "/clauses/lock") {
     try {
       const rawBody = await readRawBody(req);
       const input = JSON.parse(rawBody.toString("utf8")) as ClauseLockInput;
       const locked = lockClauseDossier(input);
+      await store.saveLockedClause(locked);
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify(locked));
     } catch (err) {
