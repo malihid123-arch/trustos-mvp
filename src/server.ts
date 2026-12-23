@@ -22,7 +22,7 @@ function toLockedClauseRecord(
   locked: ReturnType<typeof lockClauseDossier>,
   input: ClauseLockInput
 ): Parameters<typeof store.saveLockedClause>[0] {
-  const candidate = locked as Record<string, unknown>;
+  const candidate = locked as unknown as Record<string, unknown>;
   const inputRecord = input as unknown as Record<string, unknown>;
   const clauseId =
     (typeof candidate.clauseId === "string" && candidate.clauseId) ||
@@ -31,9 +31,9 @@ function toLockedClauseRecord(
     "";
 
   return {
-    ...(locked as object),
+    ...(locked as unknown as Record<string, unknown>),
     clauseId,
-  } as Parameters<typeof store.saveLockedClause>[0];
+  } as unknown as Parameters<typeof store.saveLockedClause>[0];
 }
 
 const server = http.createServer(async (req, res) => {
