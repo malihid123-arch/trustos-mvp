@@ -18,6 +18,24 @@ function readRawBody(req: http.IncomingMessage): Promise<Buffer> {
   });
 }
 
+function toLockedClauseRecord(
+  locked: ReturnType<typeof lockClauseDossier>,
+  input: ClauseLockInput
+): Parameters<typeof store.saveLockedClause>[0] {
+  const candidate = locked as Record<string, unknown>;
+  const inputRecord = input as unknown as Record<string, unknown>;
+  const clauseId =
+    (typeof candidate.clauseId === "string" && candidate.clauseId) ||
+    (typeof inputRecord.clauseId === "string" && inputRecord.clauseId) ||
+    (typeof inputRecord.id === "string" && inputRecord.id) ||
+    "";
+
+  return {
+    ...(locked as object),
+    clauseId,
+  } as Parameters<typeof store.saveLockedClause>[0];
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
 
@@ -76,7 +94,8 @@ const server = http.createServer(async (req, res) => {
       const rawBody = await readRawBody(req);
       const input = JSON.parse(rawBody.toString("utf8")) as ClauseLockInput;
       const locked = lockClauseDossier(input);
-      await store.saveLockedClause(locked);
+      const record = toLockedClauseRecord(locked, input);
+      await store.saveLockedClause(record);
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify(locked));
     } catch (err) {
